@@ -1,5 +1,5 @@
-#include "selector.hpp"
-#include "api.h"
+#include "robodash/views/selector.hpp"
+#include "pros/misc.hpp"
 #include "robodash/apix.h"
 #include "robodash/impl/styles.h"
 #include <cstring>

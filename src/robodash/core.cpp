@@ -1,4 +1,4 @@
-#include "apix.h"
+#include "robodash/apix.h"
 
 const int view_menu_width = 192;
 
@@ -115,7 +115,7 @@ void create_ui() {
 	lv_obj_add_event_cb(views_open_btn, views_btn_cb, LV_EVENT_PRESSED, NULL);
 
 	lv_obj_t *open_img = lv_image_create(views_open_btn);
-	lv_image_set_src(open_img, &stack);
+	lv_image_set_src(open_img, LV_SYMBOL_COPY);
 	lv_obj_set_style_image_recolor(open_img, color_text, 0);
 	lv_obj_set_style_image_recolor_opa(open_img, LV_OPA_COVER, 0);
 	lv_obj_align(open_img, LV_ALIGN_CENTER, 0, 0);

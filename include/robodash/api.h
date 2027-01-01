@@ -16,8 +16,8 @@
 
 // ========================== Check Compatibility ========================== //
 
-#if (LV_VERSION_CHECK(8, 3, 0) == 0)
-#error "LVGL version incompatible with robodash (Requires >= 8.3.X)"
+#if LVGL_VERSION_MAJOR != 9
+#error "EZ-View needs liblvgl 9"
 #endif
 
 #ifndef LV_FONT_MONTSERRAT_12

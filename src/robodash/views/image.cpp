@@ -1,4 +1,5 @@
-#include "api.h"
+#include "robodash/api.h"
+#include "pros/misc.hpp"
 #include "robodash/apix.h"
 
 // ============================= Core Functions ============================= //
