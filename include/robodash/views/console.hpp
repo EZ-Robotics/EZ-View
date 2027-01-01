@@ -98,8 +98,8 @@ class Console {
 	 */
 	template <typename... Params>
 	void printf(std::string fmt, Params... args) {
-		char fstr[sizeof(fmt) + sizeof...(args)];
-		sprintf(fstr, fmt.c_str(), args...);
+		char fstr[256];
+		snprintf(fstr, sizeof(fstr), fmt.c_str(), args...);
 		print(fstr);
 	}
 

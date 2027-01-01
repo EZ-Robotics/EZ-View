@@ -26,6 +26,9 @@ SOFTWARE.
 */
 
 #include "robodash/apix.h"
+#include "EZ-View/screen_queue.hpp"
+#include <cstring>
+#include <string>
 
 const int view_menu_width = 192;
 
@@ -262,6 +265,7 @@ void initialize() {
 
 	create_ui();
 	create_anims();
+	ez::view::screen_queue_start();
 
 	initialized = true;
 }
@@ -286,7 +290,7 @@ rd_view_t *rd_view_create(const char *name) {
 	lv_obj_add_event_cb(view->_list_btn, view_focus_cb, LV_EVENT_PRESSED, view);
 	lv_obj_add_event_cb(view->_list_btn, close_cb, LV_EVENT_PRESSED, NULL);
 
-	view->name = name;
+	view->name = strdup(name); // Callers pass strings that don't outlive this
 	view->anims = RD_ANIM_ON;
 
 	if (!current_view) rd_view_focus(view);
@@ -301,6 +305,7 @@ void rd_view_del(rd_view_t *view) {
 	lv_obj_delete(view->obj);
 	if (current_view == view) current_view = NULL;
 
+	free((void *)view->name);
 	free(view);
 }
 
@@ -327,7 +332,7 @@ void rd_view_focus(rd_view_t *view) {
 		lv_obj_remove_flag(anim_label, LV_OBJ_FLAG_HIDDEN);
 }
 
-void rd_view_alert(rd_view_t *view, const char *msg) {
+static void show_alert(rd_view_t *view, const char *msg) {
 	if (!valid_view(view)) return;
 
 	if (!lv_obj_has_flag(view_menu, LV_OBJ_FLAG_HIDDEN)) {
@@ -361,4 +366,8 @@ void rd_view_alert(rd_view_t *view, const char *msg) {
 	lv_obj_add_style(alert_msg, &style_text_medium, 0);
 	lv_label_set_long_mode(alert_msg, LV_LABEL_LONG_WRAP);
 	lv_label_set_text(alert_msg, msg);
+}
+
+void rd_view_alert(rd_view_t *view, const char *msg) {
+	ez::view::run_on_screen([view, text = std::string(msg)] { show_alert(view, text.c_str()); });
 }

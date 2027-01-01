@@ -27,6 +27,10 @@ SOFTWARE.
 
 #include "robodash/views/console.hpp"
 #include "robodash/apix.h"
+#include "EZ-View/screen_queue.hpp"
+
+// Older text is dropped past this, or a long run uses up the memory
+static constexpr size_t MAX_TEXT = 2000;
 
 // ============================= Core Functions ============================= //
 
@@ -51,17 +55,26 @@ rd::Console::Console(std::string name) {
 // =========================== Console Functions =========================== //
 
 void rd::Console::clear() {
-	lv_label_set_text(this->output, "");
-	this->stream.str("");
-	this->stream.clear();
+	ez::view::run_on_screen([this] {
+		lv_label_set_text(this->output, "");
+		this->stream.str("");
+		this->stream.clear();
+	});
 }
 
 void rd::Console::print(std::string str) {
-	this->stream << str;
-	if (this->output) lv_label_set_text(this->output, this->stream.str().c_str());
-	lv_obj_scroll_to_y(this->output_cont, LV_COORD_MAX, LV_ANIM_OFF);
+	ez::view::run_on_screen([this, str] {
+		std::string text = this->stream.str() + str;
+		if (text.size() > MAX_TEXT) text.erase(0, text.size() - MAX_TEXT);
+		this->stream.str("");
+		this->stream << text;
+		lv_label_set_text(this->output, text.c_str());
+		lv_obj_scroll_to_y(this->output_cont, LV_COORD_MAX, LV_ANIM_OFF);
+	});
 }
 
 void rd::Console::println(std::string str) { this->print(str + "\n"); }
 
-void rd::Console::focus() { rd_view_focus(this->view); }
+void rd::Console::focus() {
+	ez::view::run_on_screen([this] { rd_view_focus(this->view); });
+}
