@@ -1,0 +1,399 @@
+/*
+From robodash 2.3.1, https://github.com/unwieldycat/robodash
+Modified by EZ-Robotics.
+
+MIT License
+
+Copyright (c) 2025 Thurston A Yates
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+#include "robodash/views/selector.hpp"
+#include "pros/misc.hpp"
+#include "robodash/apix.h"
+#include "EZ-View/screen_queue.hpp"
+#include "robodash/impl/styles.h"
+#include <cstring>
+
+const char *file_name = "/usd/rd_auton.txt";
+
+// ============================= SD Card Saving ============================= //
+
+void rd::Selector::sd_save() {
+	// Keep the lines that belong to other selectors
+	std::string text;
+	if (FILE *old_file = fopen(file_name, "r")) {
+		char line[256];
+		while (fgets(line, sizeof(line), old_file)) {
+			std::string entry(line);
+			if (entry.substr(0, entry.find(':')) != this->name) text += entry;
+		}
+		fclose(old_file);
+	}
+
+	if (selected_routine != nullptr) text += this->name + ": " + selected_routine->name + "\n";
+
+	FILE *save_file = fopen(file_name, "w");
+	if (!save_file) return;
+	fputs(text.c_str(), save_file);
+	fclose(save_file);
+}
+
+void rd::Selector::sd_load() {
+	FILE *save_file = fopen(file_name, "r");
+	if (!save_file) return;
+
+	std::string saved_name;
+	char line[256];
+	while (fgets(line, sizeof(line), save_file)) {
+		std::string entry(line);
+		size_t colon = entry.find(": ");
+		if (colon == std::string::npos || entry.substr(0, colon) != this->name) continue;
+		saved_name = entry.substr(colon + 2);
+		saved_name.erase(saved_name.find_last_not_of("\r\n") + 1);
+		break;
+	}
+	fclose(save_file);
+
+	if (saved_name.empty()) return;
+
+	// Press button for selected auton
+	for (int id = 0; id < lv_obj_get_child_count(routine_list); id++) {
+		lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
+		if (list_child == nullptr) continue;
+		if (saved_name != lv_list_get_button_text(routine_list, list_child)) continue;
+		lv_obj_send_event(list_child, LV_EVENT_CLICKED, selected_routine);
+		break;
+	}
+}
+
+// ============================== UI Callbacks ============================== //
+
+void rd::Selector::select_cb(lv_event_t *event) {
+	lv_obj_t *obj = lv_event_get_target_obj(event);
+	rd::Selector::routine_t *routine = (rd::Selector::routine_t *)lv_event_get_user_data(event);
+	rd::Selector *selector = (rd::Selector *)lv_obj_get_user_data(obj);
+	if (selector == nullptr) return;
+
+	selector->selected_routine = routine;
+	selector->sd_save();
+
+	selector->run_callbacks();
+
+	// Clear other checked buttons, make this auton's button the checked one
+	for (int id = 0; id < lv_obj_get_child_count(selector->routine_list); id++) {
+		lv_obj_t *list_child = lv_obj_get_child(selector->routine_list, id);
+		lv_obj_remove_state(list_child, LV_STATE_CHECKED);
+	}
+	lv_obj_add_state(obj, LV_STATE_CHECKED);
+
+	if (routine == nullptr) {
+		lv_label_set_text(selector->selected_label, "No routine\nselected");
+		lv_obj_add_flag(selector->selected_img, LV_OBJ_FLAG_HIDDEN);
+		return;
+	}
+
+	const char *routine_name = routine->name.c_str();
+
+	char label_str[strlen(routine_name) + 20];
+	sprintf(label_str, "Selected routine:\n%s", routine_name);
+	lv_label_set_text(selector->selected_label, label_str);
+	lv_obj_align(selector->selected_label, LV_ALIGN_CENTER, 120, 0);
+
+	if (routine->img.empty() || !pros::usd::is_installed()) {
+		lv_obj_add_flag(selector->selected_img, LV_OBJ_FLAG_HIDDEN);
+		return;
+	}
+
+	lv_image_set_src(selector->selected_img, routine->img.c_str());
+	lv_obj_remove_flag(selector->selected_img, LV_OBJ_FLAG_HIDDEN);
+}
+
+void rd::Selector::pg_up_cb(lv_event_t *event) {
+	rd::Selector *selector = (rd::Selector *)lv_obj_get_user_data(lv_event_get_target_obj(event));
+	int32_t scroll_y = lv_obj_get_height(selector->routine_list);
+	lv_obj_scroll_by_bounded(selector->routine_list, 0, scroll_y, LV_ANIM_ON);
+}
+
+void rd::Selector::pg_down_cb(lv_event_t *event) {
+	rd::Selector *selector = (rd::Selector *)lv_obj_get_user_data(lv_event_get_target_obj(event));
+	int32_t scroll_y = lv_obj_get_height(selector->routine_list) * -1;
+	lv_obj_scroll_by_bounded(selector->routine_list, 0, scroll_y, LV_ANIM_ON);
+}
+
+void rd::Selector::up_cb(lv_event_t *event) {
+	rd::Selector *selector = (rd::Selector *)lv_obj_get_user_data(lv_event_get_target_obj(event));
+	if (!selector) return;
+	selector->prev_auton();
+}
+
+void rd::Selector::down_cb(lv_event_t *event) {
+	rd::Selector *selector = (rd::Selector *)lv_obj_get_user_data(lv_event_get_target_obj(event));
+	if (!selector) return;
+	selector->next_auton();
+}
+
+// ============================== Constructor ============================== //
+
+rd::Selector::Selector(std::vector<routine_t> autons) : Selector("Auton Selector", autons) {}
+
+rd::Selector::Selector(std::string name, std::vector<routine_t> new_routines) {
+	this->name = name;
+	this->selected_routine = nullptr;
+
+	// ----------------------------- Create UI ----------------------------- //
+
+	this->view = rd_view_create(name.c_str());
+
+	lv_obj_set_style_bg_color(view->obj, color_bg, 0);
+
+	routine_list = lv_list_create(view->obj);
+	lv_obj_set_size(routine_list, 228, 192);
+	lv_obj_align(routine_list, LV_ALIGN_TOP_LEFT, 8, 40);
+	lv_obj_add_style(routine_list, &style_list, 0);
+
+	selected_cont = lv_obj_create(view->obj);
+	lv_obj_add_style(selected_cont, &style_transp, 0);
+	lv_obj_set_layout(selected_cont, LV_LAYOUT_FLEX);
+	lv_obj_set_size(selected_cont, 240, 240);
+	lv_obj_align(selected_cont, LV_ALIGN_CENTER, 120, 0);
+	lv_obj_set_flex_align(
+	    selected_cont, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER
+	);
+	lv_obj_set_flex_flow(selected_cont, LV_FLEX_FLOW_COLUMN);
+
+	selected_label = lv_label_create(selected_cont);
+	lv_label_set_text(selected_label, "No routine\nselected");
+	lv_obj_add_style(selected_label, &style_text_centered, 0);
+	lv_obj_add_style(selected_label, &style_text_medium, 0);
+
+	selected_img = lv_image_create(selected_cont);
+	lv_obj_set_size(selected_img, 168, 168);
+	lv_obj_add_flag(selected_img, LV_OBJ_FLAG_HIDDEN);
+
+	// Routine list button cluster
+	lv_obj_t *list_btns = lv_obj_create(view->obj);
+	lv_obj_add_style(list_btns, &style_transp, 0);
+	lv_obj_set_size(list_btns, 32, 192);
+	lv_obj_align(list_btns, LV_ALIGN_TOP_LEFT, 236, 40);
+	lv_obj_remove_flag(list_btns, LV_OBJ_FLAG_SCROLLABLE);
+	lv_obj_set_layout(list_btns, LV_LAYOUT_FLEX);
+	lv_obj_set_flex_flow(list_btns, LV_FLEX_FLOW_COLUMN);
+	lv_obj_set_flex_align(
+	    list_btns, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER
+	);
+
+	// Up page button
+	lv_obj_t *pg_up_btn = lv_button_create(list_btns);
+	lv_obj_add_style(pg_up_btn, &style_transp, 0);
+	lv_obj_set_size(pg_up_btn, 32, 32);
+	lv_obj_add_event_cb(pg_up_btn, &pg_up_cb, LV_EVENT_CLICKED, NULL);
+	lv_obj_set_user_data(pg_up_btn, this);
+	lv_obj_add_flag(pg_up_btn, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_set_style_text_opa(pg_up_btn, 128, LV_STATE_PRESSED);
+	lv_obj_set_flex_grow(pg_up_btn, 1);
+
+	lv_obj_t *pg_up_img = lv_image_create(pg_up_btn);
+	lv_obj_align(pg_up_img, LV_ALIGN_CENTER, 0, 0);
+	lv_image_set_src(pg_up_img, LV_SYMBOL_UP "\n" LV_SYMBOL_UP);
+	lv_obj_set_style_text_line_space(pg_up_img, -10, LV_PART_MAIN);
+
+	// Up button
+	lv_obj_t *up_btn = lv_button_create(list_btns);
+	lv_obj_add_style(up_btn, &style_transp, 0);
+	lv_obj_set_size(up_btn, 32, 32);
+	lv_obj_add_event_cb(up_btn, &up_cb, LV_EVENT_CLICKED, NULL);
+	lv_obj_set_user_data(up_btn, this);
+	lv_obj_set_style_text_opa(up_btn, 128, LV_STATE_PRESSED);
+	lv_obj_set_flex_grow(up_btn, 1);
+
+	lv_obj_t *up_img = lv_image_create(up_btn);
+	lv_obj_align(up_img, LV_ALIGN_CENTER, 0, 0);
+	lv_image_set_src(up_img, LV_SYMBOL_UP);
+
+	// Down button
+	lv_obj_t *down_btn = lv_button_create(list_btns);
+	lv_obj_add_style(down_btn, &style_transp, 0);
+	lv_obj_set_size(down_btn, 32, 32);
+	lv_obj_add_event_cb(down_btn, &down_cb, LV_EVENT_CLICKED, NULL);
+	lv_obj_set_user_data(down_btn, this);
+	lv_obj_set_style_text_opa(down_btn, 128, LV_STATE_PRESSED);
+	lv_obj_set_flex_grow(down_btn, 1);
+
+	lv_obj_t *down_img = lv_image_create(down_btn);
+	lv_obj_align(down_img, LV_ALIGN_CENTER, 0, 0);
+	lv_image_set_src(down_img, LV_SYMBOL_DOWN);
+
+	// Down page button
+	lv_obj_t *pg_down_btn = lv_button_create(list_btns);
+	lv_obj_add_style(pg_down_btn, &style_transp, 0);
+	lv_obj_set_size(pg_down_btn, 32, 32);
+	lv_obj_add_event_cb(pg_down_btn, &pg_down_cb, LV_EVENT_CLICKED, NULL);
+	lv_obj_set_user_data(pg_down_btn, this);
+	lv_obj_add_flag(pg_down_btn, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_set_style_text_opa(pg_down_btn, 128, LV_STATE_PRESSED);
+	lv_obj_set_flex_grow(pg_down_btn, 1);
+
+	lv_obj_t *pg_down_img = lv_image_create(pg_down_btn);
+	lv_obj_align(pg_down_img, LV_ALIGN_CENTER, 0, 0);
+	lv_image_set_src(pg_down_img, LV_SYMBOL_DOWN "\n" LV_SYMBOL_DOWN);
+	lv_obj_set_style_text_line_space(pg_down_img, -10, LV_PART_MAIN);
+
+	// Nothing auton
+	lv_obj_t *nothing_btn = lv_list_add_button(routine_list, NULL, "Nothing");
+	lv_obj_add_event_cb(nothing_btn, &select_cb, LV_EVENT_CLICKED, nullptr);
+	lv_obj_set_user_data(nothing_btn, this);
+	lv_obj_add_style(nothing_btn, &style_list_btn, 0);
+	lv_obj_add_style(nothing_btn, &style_list_btn_pr, LV_STATE_PRESSED);
+	lv_obj_add_style(nothing_btn, &style_list_btn_ch, LV_STATE_CHECKED);
+	lv_obj_set_style_transform_width(nothing_btn, -8, 0);
+	lv_obj_add_state(nothing_btn, LV_STATE_CHECKED);
+
+	lv_obj_t *title = lv_label_create(view->obj);
+	lv_label_set_text(title, "Select autonomous routine");
+	lv_obj_add_style(title, &style_text_large, 0);
+	lv_obj_align(title, LV_ALIGN_TOP_LEFT, 8, 12);
+
+	if (pros::usd::is_installed()) {
+		lv_obj_t *save_icon = lv_label_create(list_btns);
+		lv_obj_add_style(save_icon, &style_text_medium, 0);
+		lv_obj_add_style(save_icon, &style_text_centered, 0);
+		lv_label_set_text(save_icon, LV_SYMBOL_SD_CARD "\nSD");
+	}
+
+	// ----------------------------- Add autons ----------------------------- //
+
+	for (routine_t routine : new_routines) {
+		if (!routine.img.empty()) {
+			routine.img.insert(0, "S:");
+		}
+
+		routines.push_back(routine);
+	}
+
+	for (routine_t &routine : routines) {
+		lv_obj_t *new_btn = lv_list_add_button(routine_list, NULL, routine.name.c_str());
+
+		lv_obj_add_style(new_btn, &style_list_btn, 0);
+		lv_obj_add_style(new_btn, &style_list_btn_pr, LV_STATE_PRESSED);
+		lv_obj_add_style(new_btn, &style_list_btn_ch, LV_STATE_CHECKED);
+		lv_obj_set_style_transform_width(new_btn, -8, 0);
+		lv_obj_set_user_data(new_btn, this);
+		lv_obj_add_event_cb(new_btn, &select_cb, LV_EVENT_CLICKED, &routine);
+
+		if (routine.color_hue > -1) {
+			lv_obj_t *color_chip = lv_obj_create(new_btn);
+			lv_obj_set_size(color_chip, 16, 16);
+			lv_obj_set_style_bg_color(
+			    color_chip, lv_color_hsv_to_rgb(routine.color_hue, 75, 80), 0
+			);
+			lv_obj_set_style_border_opa(color_chip, LV_OPA_0, 0);
+			lv_obj_set_style_radius(color_chip, 4, 0);
+			lv_obj_align(color_chip, LV_ALIGN_RIGHT_MID, -4, 8);
+			lv_obj_remove_flag(color_chip, LV_OBJ_FLAG_SCROLLABLE);
+			lv_obj_remove_flag(color_chip, LV_OBJ_FLAG_CLICKABLE);
+		}
+	}
+
+	if (routines.size() > 3) {
+		lv_obj_remove_flag(pg_down_btn, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_remove_flag(pg_up_btn, LV_OBJ_FLAG_HIDDEN);
+	}
+
+	if (pros::usd::is_installed()) sd_load();
+}
+
+// ============================= Other Methods ============================= //
+
+void rd::Selector::next_auton(bool wrap_around) {
+	ez::view::run_on_screen([this, wrap_around] {
+		for (int id = 0; id < lv_obj_get_child_count(routine_list); id++) {
+			lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
+			if (!lv_obj_has_state(list_child, LV_STATE_CHECKED)) continue;
+
+			if (id == lv_obj_get_child_count(routine_list) - 1) {
+				if (!wrap_around) return;
+				// nullptr because the "Nothing" button is always first, and doesnt have user data
+				lv_obj_send_event(lv_obj_get_child(routine_list, 0), LV_EVENT_CLICKED, nullptr);
+			} else {
+				lv_obj_t *next_child = lv_obj_get_child(routine_list, id + 1);
+				if (next_child == nullptr) return;
+				lv_obj_send_event(next_child, LV_EVENT_CLICKED, &routines[id + 1]);
+			}
+
+			return;
+		}
+	});
+}
+
+void rd::Selector::prev_auton(bool wrap_around) {
+	ez::view::run_on_screen([this, wrap_around] {
+		lv_obj_t *prev_child = nullptr;
+		int child_count = lv_obj_get_child_count(routine_list);
+		for (int id = 0; id < child_count; id++) {
+			lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
+			if (!lv_obj_has_state(list_child, LV_STATE_CHECKED)) {
+				prev_child = list_child;
+				continue;
+			};
+
+			if (id == 0) {
+				if (!wrap_around) return;
+				lv_obj_send_event(
+				    lv_obj_get_child(routine_list, child_count - 1), LV_EVENT_CLICKED,
+				    &routines[child_count - 1]
+				);
+			} else {
+				if (prev_child == nullptr) return;
+				lv_obj_send_event(prev_child, LV_EVENT_CLICKED, &routines[id - 1]);
+			}
+
+			return;
+		}
+	});
+}
+
+void rd::Selector::run_callbacks() {
+	for (select_action_t callback : this->select_callbacks) {
+		if (this->selected_routine == nullptr) {
+			callback(std::nullopt);
+		} else {
+			callback(*this->selected_routine);
+		}
+	}
+}
+
+void rd::Selector::run_auton() {
+	if (selected_routine == nullptr) return; // If commanded to do nothing then return
+	selected_routine->action();
+}
+
+std::optional<rd::Selector::routine_t> rd::Selector::get_auton() {
+	if (selected_routine == nullptr) return std::nullopt;
+	return *selected_routine;
+}
+
+void rd::Selector::on_select(rd::Selector::select_action_t callback) {
+	select_callbacks.push_back(callback);
+}
+
+void rd::Selector::focus() {
+	ez::view::run_on_screen([this] { rd_view_focus(this->view); });
+}
