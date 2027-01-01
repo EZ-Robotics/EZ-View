@@ -26,7 +26,7 @@ rd_view_t *current_view;
 bool valid_view(rd_view_t *view) {
 	if (view == NULL) return false;
 
-	for (int i = 0; i < lv_obj_get_child_cnt(view_list); i++) {
+	for (int i = 0; i < lv_obj_get_child_count(view_list); i++) {
 		lv_obj_t *child = lv_obj_get_child(view_list, i);
 		rd_view_t *reg_view = (rd_view_t *)lv_obj_get_user_data(child);
 		if (reg_view == view) return true;
@@ -43,8 +43,8 @@ void view_focus_cb(lv_event_t *event) {
 }
 
 void views_btn_cb(lv_event_t *event) {
-	lv_obj_clear_flag(view_menu, LV_OBJ_FLAG_HIDDEN);
-	lv_obj_clear_flag(shade, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(view_menu, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(shade, LV_OBJ_FLAG_HIDDEN);
 
 	if (rd_view_get_anims(current_view) == RD_ANIM_ON) {
 		lv_anim_start(&anim_sidebar_open);
@@ -53,8 +53,8 @@ void views_btn_cb(lv_event_t *event) {
 }
 
 void close_cb(lv_event_t *event) {
-	if (lv_obj_get_child_cnt(alert_cont) > 0) {
-		lv_obj_clear_flag(alert_btn, LV_OBJ_FLAG_HIDDEN);
+	if (lv_obj_get_child_count(alert_cont) > 0) {
+		lv_obj_remove_flag(alert_btn, LV_OBJ_FLAG_HIDDEN);
 	}
 
 	lv_obj_add_flag(alert_cont, LV_OBJ_FLAG_HIDDEN);
@@ -71,8 +71,8 @@ void close_cb(lv_event_t *event) {
 void alert_btn_cb(lv_event_t *event) {
 	if (!lv_obj_has_flag(alert_cont, LV_OBJ_FLAG_HIDDEN)) return;
 	lv_obj_add_flag(alert_btn, LV_OBJ_FLAG_HIDDEN);
-	lv_obj_clear_flag(alert_cont, LV_OBJ_FLAG_HIDDEN);
-	lv_obj_clear_flag(shade, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(alert_cont, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(shade, LV_OBJ_FLAG_HIDDEN);
 	if (rd_view_get_anims(current_view) == RD_ANIM_ON) lv_anim_start(&anim_shade_show);
 }
 
@@ -80,10 +80,10 @@ void alert_cb(lv_event_t *event) {
 	rd_view_t *view = (rd_view_t *)lv_event_get_user_data(event);
 	rd_view_focus(view);
 
-	lv_obj_t *alert = lv_event_get_target(event);
-	lv_obj_del(alert);
+	lv_obj_t *alert = lv_event_get_target_obj(event);
+	lv_obj_delete(alert);
 
-	if (lv_obj_get_child_cnt(alert_cont) == 0) {
+	if (lv_obj_get_child_count(alert_cont) == 0) {
 		lv_obj_add_flag(alert_cont, LV_OBJ_FLAG_HIDDEN);
 
 		if (rd_view_get_anims(current_view) == RD_ANIM_ON) {
@@ -97,8 +97,8 @@ void alert_cb(lv_event_t *event) {
 // =========================== UI Initialization =========================== //
 
 void create_ui() {
-	screen = lv_scr_act();
-	lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+	screen = lv_screen_active();
+	lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 
 	view_cont = lv_obj_create(screen);
 	lv_obj_set_size(view_cont, 480, 240);
@@ -107,20 +107,20 @@ void create_ui() {
 
 	// ---------------------------- Top Buttons ---------------------------- //
 
-	lv_obj_t *views_open_btn = lv_btn_create(screen);
+	lv_obj_t *views_open_btn = lv_button_create(screen);
 	lv_obj_set_size(views_open_btn, 32, 32);
 	lv_obj_add_style(views_open_btn, &style_core_button, 0);
 	lv_obj_add_style(views_open_btn, &style_core_button_pr, LV_STATE_PRESSED);
 	lv_obj_align(views_open_btn, LV_ALIGN_TOP_RIGHT, -4, 4);
 	lv_obj_add_event_cb(views_open_btn, views_btn_cb, LV_EVENT_PRESSED, NULL);
 
-	lv_obj_t *open_img = lv_img_create(views_open_btn);
-	lv_img_set_src(open_img, &stack);
-	lv_obj_set_style_img_recolor(open_img, color_text, 0);
-	lv_obj_set_style_img_recolor_opa(open_img, LV_OPA_COVER, 0);
+	lv_obj_t *open_img = lv_image_create(views_open_btn);
+	lv_image_set_src(open_img, &stack);
+	lv_obj_set_style_image_recolor(open_img, color_text, 0);
+	lv_obj_set_style_image_recolor_opa(open_img, LV_OPA_COVER, 0);
 	lv_obj_align(open_img, LV_ALIGN_CENTER, 0, 0);
 
-	alert_btn = lv_btn_create(screen);
+	alert_btn = lv_button_create(screen);
 	lv_obj_set_size(alert_btn, 32, 32);
 	lv_obj_add_style(alert_btn, &style_core_button, 0);
 	lv_obj_add_style(alert_btn, &style_core_button_pr, LV_STATE_PRESSED);
@@ -128,10 +128,10 @@ void create_ui() {
 	lv_obj_add_event_cb(alert_btn, alert_btn_cb, LV_EVENT_PRESSED, NULL);
 	lv_obj_add_flag(alert_btn, LV_OBJ_FLAG_HIDDEN);
 
-	lv_obj_t *alert_img = lv_img_create(alert_btn);
-	lv_img_set_src(alert_img, LV_SYMBOL_BELL);
-	lv_obj_set_style_img_recolor(alert_img, color_text, 0);
-	lv_obj_set_style_img_recolor_opa(alert_img, LV_OPA_COVER, 0);
+	lv_obj_t *alert_img = lv_image_create(alert_btn);
+	lv_image_set_src(alert_img, LV_SYMBOL_BELL);
+	lv_obj_set_style_image_recolor(alert_img, color_text, 0);
+	lv_obj_set_style_image_recolor_opa(alert_img, LV_OPA_COVER, 0);
 	lv_obj_align(alert_img, LV_ALIGN_CENTER, 0, 0);
 
 	// ------------------------------- Shade ------------------------------- //
@@ -155,15 +155,15 @@ void create_ui() {
 	lv_obj_add_style(title, &style_text_large, 0);
 	lv_obj_align(title, LV_ALIGN_TOP_LEFT, 12, 12);
 
-	lv_obj_t *views_close_btn = lv_btn_create(view_menu);
+	lv_obj_t *views_close_btn = lv_button_create(view_menu);
 	lv_obj_set_size(views_close_btn, 32, 32);
 	lv_obj_add_style(views_close_btn, &style_transp, 0);
 	lv_obj_add_style(views_close_btn, &style_transp, LV_STATE_PRESSED);
 	lv_obj_align(views_close_btn, LV_ALIGN_TOP_RIGHT, -4, 4);
 	lv_obj_add_event_cb(views_close_btn, close_cb, LV_EVENT_PRESSED, NULL);
 
-	lv_obj_t *close_img = lv_img_create(views_close_btn);
-	lv_img_set_src(close_img, LV_SYMBOL_CLOSE);
+	lv_obj_t *close_img = lv_image_create(views_close_btn);
+	lv_image_set_src(close_img, LV_SYMBOL_CLOSE);
 	lv_obj_align(close_img, LV_ALIGN_CENTER, 0, 0);
 
 	view_list = lv_list_create(view_menu);
@@ -185,7 +185,7 @@ void create_ui() {
 	lv_obj_set_size(alert_cont, 320, lv_pct(100));
 	lv_obj_align(alert_cont, LV_ALIGN_CENTER, 0, 0);
 	lv_obj_add_style(alert_cont, &style_transp, 0);
-	lv_obj_clear_flag(alert_cont, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_remove_flag(alert_cont, LV_OBJ_FLAG_CLICKABLE);
 	lv_obj_set_flex_align(
 	    alert_cont, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START
 	);
@@ -197,7 +197,7 @@ void create_anims() {
 
 	lv_anim_init(&anim_sidebar_open);
 	lv_anim_set_var(&anim_sidebar_open, view_menu);
-	lv_anim_set_time(&anim_sidebar_open, 200);
+	lv_anim_set_duration(&anim_sidebar_open, 200);
 	lv_anim_set_exec_cb(&anim_sidebar_open, &anim_x_cb);
 
 	anim_sidebar_close = anim_sidebar_open;
@@ -213,7 +213,7 @@ void create_anims() {
 
 	lv_anim_init(&anim_shade_hide);
 	lv_anim_set_var(&anim_shade_hide, shade);
-	lv_anim_set_time(&anim_shade_hide, 200);
+	lv_anim_set_duration(&anim_shade_hide, 200);
 	lv_anim_set_exec_cb(&anim_shade_hide, &anim_opa_cb);
 
 	anim_shade_show = anim_shade_hide;
@@ -246,13 +246,13 @@ rd_view_t *rd_view_create(const char *name) {
 
 	rd_view_t *view = (rd_view_t *)malloc(sizeof(rd_view_t));
 
-	view->obj = lv_obj_create(lv_scr_act());
+	view->obj = lv_obj_create(lv_screen_active());
 	lv_obj_set_size(view->obj, lv_pct(100), lv_pct(100));
 	lv_obj_add_flag(view->obj, LV_OBJ_FLAG_HIDDEN);
 	lv_obj_add_style(view->obj, &style_bg, 0);
 	lv_obj_set_parent(view->obj, view_cont);
 
-	view->_list_btn = lv_list_add_btn(view_list, NULL, name);
+	view->_list_btn = lv_list_add_button(view_list, NULL, name);
 	lv_obj_add_style(view->_list_btn, &style_core_list_btn, 0);
 	lv_obj_add_style(view->_list_btn, &style_list_btn_pr, LV_STATE_PRESSED);
 	lv_obj_set_user_data(view->_list_btn, view);
@@ -270,8 +270,8 @@ rd_view_t *rd_view_create(const char *name) {
 void rd_view_del(rd_view_t *view) {
 	if (!valid_view(view)) return;
 
-	lv_obj_del(view->_list_btn);
-	lv_obj_del(view->obj);
+	lv_obj_delete(view->_list_btn);
+	lv_obj_delete(view->obj);
 	if (current_view == view) current_view = NULL;
 
 	free(view);
@@ -292,12 +292,12 @@ void rd_view_focus(rd_view_t *view) {
 
 	if (current_view != NULL) lv_obj_add_flag(current_view->obj, LV_OBJ_FLAG_HIDDEN);
 	current_view = view;
-	lv_obj_clear_flag(current_view->obj, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(current_view->obj, LV_OBJ_FLAG_HIDDEN);
 
 	if (rd_view_get_anims(current_view) == RD_ANIM_ON)
 		lv_obj_add_flag(anim_label, LV_OBJ_FLAG_HIDDEN);
 	else
-		lv_obj_clear_flag(anim_label, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_remove_flag(anim_label, LV_OBJ_FLAG_HIDDEN);
 }
 
 void rd_view_alert(rd_view_t *view, const char *msg) {
@@ -311,11 +311,11 @@ void rd_view_alert(rd_view_t *view, const char *msg) {
 	}
 
 	if (lv_obj_has_flag(shade, LV_OBJ_FLAG_HIDDEN)) {
-		lv_obj_clear_flag(shade, LV_OBJ_FLAG_HIDDEN);
+		lv_obj_remove_flag(shade, LV_OBJ_FLAG_HIDDEN);
 		if (rd_view_get_anims(current_view) == RD_ANIM_ON) lv_anim_start(&anim_shade_show);
 	}
 
-	lv_obj_clear_flag(alert_cont, LV_OBJ_FLAG_HIDDEN);
+	lv_obj_remove_flag(alert_cont, LV_OBJ_FLAG_HIDDEN);
 
 	lv_obj_t *alert = lv_obj_create(alert_cont);
 	lv_obj_set_width(alert, lv_pct(100));
