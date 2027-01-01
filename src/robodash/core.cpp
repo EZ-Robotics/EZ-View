@@ -37,6 +37,7 @@ const int view_menu_width = 192;
 lv_obj_t *screen;
 lv_obj_t *view_cont;
 
+lv_obj_t *views_open_btn;
 lv_obj_t *shade;
 lv_obj_t *view_menu;
 lv_obj_t *view_list;
@@ -72,7 +73,7 @@ void view_focus_cb(lv_event_t *event) {
 	rd_view_focus(view);
 }
 
-void views_btn_cb(lv_event_t *event) {
+void rd_menu_open(void) {
 	lv_obj_remove_flag(view_menu, LV_OBJ_FLAG_HIDDEN);
 	lv_obj_remove_flag(shade, LV_OBJ_FLAG_HIDDEN);
 
@@ -81,6 +82,8 @@ void views_btn_cb(lv_event_t *event) {
 		lv_anim_start(&anim_shade_show);
 	}
 }
+
+void views_btn_cb(lv_event_t *event) { rd_menu_open(); }
 
 void close_cb(lv_event_t *event) {
 	if (lv_obj_get_child_count(alert_cont) > 0) {
@@ -137,7 +140,7 @@ void create_ui() {
 
 	// ---------------------------- Top Buttons ---------------------------- //
 
-	lv_obj_t *views_open_btn = lv_button_create(screen);
+	views_open_btn = lv_button_create(screen);
 	lv_obj_set_size(views_open_btn, 32, 32);
 	lv_obj_add_style(views_open_btn, &style_core_button, 0);
 	lv_obj_add_style(views_open_btn, &style_core_button_pr, LV_STATE_PRESSED);
@@ -292,6 +295,7 @@ rd_view_t *rd_view_create(const char *name) {
 
 	view->name = strdup(name); // Callers pass strings that don't outlive this
 	view->anims = RD_ANIM_ON;
+	view->menu_button_hidden = false;
 
 	if (!current_view) rd_view_focus(view);
 
@@ -319,12 +323,27 @@ lv_obj_t *rd_view_obj(rd_view_t *view) {
 	return view->obj;
 }
 
+static void update_menu_button() {
+	if (current_view->menu_button_hidden)
+		lv_obj_add_flag(views_open_btn, LV_OBJ_FLAG_HIDDEN);
+	else
+		lv_obj_remove_flag(views_open_btn, LV_OBJ_FLAG_HIDDEN);
+}
+
+void rd_view_hide_menu_button(rd_view_t *view) {
+	if (!valid_view(view)) return;
+
+	view->menu_button_hidden = true;
+	update_menu_button();
+}
+
 void rd_view_focus(rd_view_t *view) {
 	if (!valid_view(view)) return;
 
 	if (current_view != NULL) lv_obj_add_flag(current_view->obj, LV_OBJ_FLAG_HIDDEN);
 	current_view = view;
 	lv_obj_remove_flag(current_view->obj, LV_OBJ_FLAG_HIDDEN);
+	update_menu_button();
 
 	if (rd_view_get_anims(current_view) == RD_ANIM_ON)
 		lv_obj_add_flag(anim_label, LV_OBJ_FLAG_HIDDEN);

@@ -34,6 +34,7 @@ SOFTWARE.
 #pragma once
 
 #include "liblvgl/lvgl.h"
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -63,6 +64,7 @@ typedef struct rd_view {
 	lv_obj_t *obj;
 	lv_obj_t *_list_btn;
 	rd_anim_state_t anims;
+	bool menu_button_hidden;
 } rd_view_t;
 
 /**
@@ -121,6 +123,20 @@ void rd_view_set_anims(rd_view_t *view, rd_anim_state_t state);
  * @return The animation state
  */
 rd_anim_state_t rd_view_get_anims(rd_view_t *view);
+
+/**
+ * @brief Hide the menu button while this view is open
+ *
+ * The view has to call rd_menu_open() itself, or there's no way to leave it.
+ *
+ * @param view View to modify
+ */
+void rd_view_hide_menu_button(rd_view_t *view);
+
+/**
+ * @brief Open the menu that switches views
+ */
+void rd_menu_open(void);
 
 /// @}
 

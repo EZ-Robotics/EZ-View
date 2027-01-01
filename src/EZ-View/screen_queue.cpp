@@ -70,4 +70,7 @@ void screen_queue_start() {
   lv_timer_create(run_waiting, 10, nullptr);
 }
 
+// Starts the queue before PROS starts any tasks, because adding the timer while a frame is being drawn isn't safe either
+[[maybe_unused]] const bool started_at_boot = (screen_queue_start(), true);
+
 }  // namespace ez::view
