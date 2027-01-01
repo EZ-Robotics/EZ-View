@@ -28,6 +28,7 @@ SOFTWARE.
 #include "robodash/views/selector.hpp"
 #include "pros/misc.hpp"
 #include "robodash/apix.h"
+#include "EZ-View/screen_queue.hpp"
 #include "robodash/impl/styles.h"
 #include <cstring>
 
@@ -36,78 +37,48 @@ const char *file_name = "/usd/rd_auton.txt";
 // ============================= SD Card Saving ============================= //
 
 void rd::Selector::sd_save() {
-	FILE *save_file;
+	// Keep the lines that belong to other selectors
+	std::string text;
+	if (FILE *old_file = fopen(file_name, "r")) {
+		char line[256];
+		while (fgets(line, sizeof(line), old_file)) {
+			std::string entry(line);
+			if (entry.substr(0, entry.find(':')) != this->name) text += entry;
+		}
+		fclose(old_file);
+	}
 
-	// Ensure the file exists
-	save_file = fopen(file_name, "a");
-	fclose(save_file);
+	if (selected_routine != nullptr) text += this->name + ": " + selected_routine->name + "\n";
 
-	// Open in read mode
-	save_file = fopen(file_name, "r");
+	FILE *save_file = fopen(file_name, "w");
 	if (!save_file) return;
-
-	// Get file size
-	fseek(save_file, 0L, SEEK_END);
-	int file_size = ftell(save_file);
-	rewind(save_file);
-
-	char new_text[file_size];
-	char line[256];
-	char saved_selector[256];
-
-	new_text[0] = '\0'; // THIS IS VERY IMPORTANT
-
-	// Find and remove keys for our selector
-	while (fgets(line, 256, save_file)) {
-		sscanf(line, "%[^:] \n", saved_selector);
-		if (saved_selector == this->name) continue;
-		strcat(new_text, line);
-	}
-
-	fclose(save_file);
-	save_file = fopen(file_name, "w");
-	fputs(new_text, save_file);
-
-	// Write save data
-	if (selected_routine != nullptr) {
-		const char *selector_name = this->name.c_str();
-		const char *routine_name = selected_routine->name.c_str();
-
-		char file_data[strlen(selector_name) + strlen(routine_name) + 2];
-		sprintf(file_data, "%s: %s\n", selector_name, routine_name);
-		fputs(file_data, save_file);
-	}
-
+	fputs(text.c_str(), save_file);
 	fclose(save_file);
 }
 
 void rd::Selector::sd_load() {
-	FILE *save_file;
-	save_file = fopen(file_name, "r");
+	FILE *save_file = fopen(file_name, "r");
 	if (!save_file) return;
 
-	// Read contents
+	std::string saved_name;
 	char line[256];
-	char saved_selector[256];
-	char saved_name[256];
-
-	while (fgets(line, 256, save_file)) {
-		sscanf(line, "%[^:]: %[^\n\0]", saved_selector, saved_name);
-		if (saved_selector == this->name) break;
+	while (fgets(line, sizeof(line), save_file)) {
+		std::string entry(line);
+		size_t colon = entry.find(": ");
+		if (colon == std::string::npos || entry.substr(0, colon) != this->name) continue;
+		saved_name = entry.substr(colon + 2);
+		saved_name.erase(saved_name.find_last_not_of("\r\n") + 1);
+		break;
 	}
-
 	fclose(save_file);
 
-	// None selected or not our selector
-	if (strcmp(saved_name, "") == 0 || saved_selector != this->name) {
-		return;
-	}
+	if (saved_name.empty()) return;
 
 	// Press button for selected auton
 	for (int id = 0; id < lv_obj_get_child_count(routine_list); id++) {
 		lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
 		if (list_child == nullptr) continue;
-		if (strcmp(lv_list_get_button_text(routine_list, list_child), saved_name) != 0) continue;
+		if (saved_name != lv_list_get_button_text(routine_list, list_child)) continue;
 		lv_obj_send_event(list_child, LV_EVENT_CLICKED, selected_routine);
 		break;
 	}
@@ -352,47 +323,51 @@ rd::Selector::Selector(std::string name, std::vector<routine_t> new_routines) {
 // ============================= Other Methods ============================= //
 
 void rd::Selector::next_auton(bool wrap_around) {
-	for (int id = 0; id < lv_obj_get_child_count(routine_list); id++) {
-		lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
-		if (!lv_obj_has_state(list_child, LV_STATE_CHECKED)) continue;
+	ez::view::run_on_screen([this, wrap_around] {
+		for (int id = 0; id < lv_obj_get_child_count(routine_list); id++) {
+			lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
+			if (!lv_obj_has_state(list_child, LV_STATE_CHECKED)) continue;
 
-		if (id == lv_obj_get_child_count(routine_list) - 1) {
-			if (!wrap_around) return;
-			// nullptr because the "Nothing" button is always first, and doesnt have user data
-			lv_obj_send_event(lv_obj_get_child(routine_list, 0), LV_EVENT_CLICKED, nullptr);
-		} else {
-			lv_obj_t *next_child = lv_obj_get_child(routine_list, id + 1);
-			if (next_child == nullptr) return;
-			lv_obj_send_event(next_child, LV_EVENT_CLICKED, &routines[id + 1]);
+			if (id == lv_obj_get_child_count(routine_list) - 1) {
+				if (!wrap_around) return;
+				// nullptr because the "Nothing" button is always first, and doesnt have user data
+				lv_obj_send_event(lv_obj_get_child(routine_list, 0), LV_EVENT_CLICKED, nullptr);
+			} else {
+				lv_obj_t *next_child = lv_obj_get_child(routine_list, id + 1);
+				if (next_child == nullptr) return;
+				lv_obj_send_event(next_child, LV_EVENT_CLICKED, &routines[id + 1]);
+			}
+
+			return;
 		}
-
-		return;
-	}
+	});
 }
 
 void rd::Selector::prev_auton(bool wrap_around) {
-	lv_obj_t *prev_child = nullptr;
-	int child_count = lv_obj_get_child_count(routine_list);
-	for (int id = 0; id < child_count; id++) {
-		lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
-		if (!lv_obj_has_state(list_child, LV_STATE_CHECKED)) {
-			prev_child = list_child;
-			continue;
-		};
+	ez::view::run_on_screen([this, wrap_around] {
+		lv_obj_t *prev_child = nullptr;
+		int child_count = lv_obj_get_child_count(routine_list);
+		for (int id = 0; id < child_count; id++) {
+			lv_obj_t *list_child = lv_obj_get_child(routine_list, id);
+			if (!lv_obj_has_state(list_child, LV_STATE_CHECKED)) {
+				prev_child = list_child;
+				continue;
+			};
 
-		if (id == 0) {
-			if (!wrap_around) return;
-			lv_obj_send_event(
-			    lv_obj_get_child(routine_list, child_count - 1), LV_EVENT_CLICKED,
-			    &routines[child_count - 1]
-			);
-		} else {
-			if (prev_child == nullptr) return;
-			lv_obj_send_event(prev_child, LV_EVENT_CLICKED, &routines[id - 1]);
+			if (id == 0) {
+				if (!wrap_around) return;
+				lv_obj_send_event(
+				    lv_obj_get_child(routine_list, child_count - 1), LV_EVENT_CLICKED,
+				    &routines[child_count - 1]
+				);
+			} else {
+				if (prev_child == nullptr) return;
+				lv_obj_send_event(prev_child, LV_EVENT_CLICKED, &routines[id - 1]);
+			}
+
+			return;
 		}
-
-		return;
-	}
+	});
 }
 
 void rd::Selector::run_callbacks() {
@@ -419,4 +394,6 @@ void rd::Selector::on_select(rd::Selector::select_action_t callback) {
 	select_callbacks.push_back(callback);
 }
 
-void rd::Selector::focus() { rd_view_focus(this->view); }
+void rd::Selector::focus() {
+	ez::view::run_on_screen([this] { rd_view_focus(this->view); });
+}

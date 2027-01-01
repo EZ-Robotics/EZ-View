@@ -28,6 +28,7 @@ SOFTWARE.
 #include "robodash/api.h"
 #include "pros/misc.hpp"
 #include "robodash/apix.h"
+#include "EZ-View/screen_queue.hpp"
 
 // ============================= Core Functions ============================= //
 
@@ -52,4 +53,6 @@ rd::Image::Image(std::string path, std::string name) {
 	rd_view_set_anims(this->view, RD_ANIM_OFF);
 }
 
-void rd::Image::focus() { rd_view_focus(this->view); }
+void rd::Image::focus() {
+	ez::view::run_on_screen([this] { rd_view_focus(this->view); });
+}
